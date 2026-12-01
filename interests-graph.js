@@ -186,20 +186,35 @@
       dark: dark,
       bg: s.getPropertyValue('--bg').trim(),
       ink: s.getPropertyValue('--text').trim(),
-      muted: s.getPropertyValue('--text-muted').trim()
+      muted: s.getPropertyValue('--text-muted').trim(),
+      faint: dark ? '#4a4946' : '#c9c7c1'
     };
   }
 
-  // A tapered stroke: thin at `a`, swelling toward `b` — the molecular look.
-  function spoke(ax, ay, bx, by, wa, wb) {
-    var dx = bx - ax, dy = by - ay;
+  // A ball-and-stick bond: a thin, even stick that flares smoothly into
+  // each ball only right at the joint, like a molecule model.
+  function bond(a, b, w) {
+    var dx = b.x - a.x, dy = b.y - a.y;
     var d = Math.sqrt(dx * dx + dy * dy) || 1;
-    var nx = -dy / d, ny = dx / d;
+    var ux = dx / d, uy = dy / d, nx = -uy, ny = ux, h = w / 2;
+    var La = Math.min(a.r * 2.4, d * 0.35), Lb = Math.min(b.r * 2.4, d * 0.35);
+    var ea = a.r * 0.6, eb = b.r * 0.6;
+    function P(s, side) { return [a.x + ux * s + nx * side, a.y + uy * s + ny * side]; }
+    var pts = [
+      P(0, ea), P(La * 0.35, h), P(La * 0.6, h), P(La, h),
+      P(d - Lb, h), P(d - Lb * 0.6, h), P(d - Lb * 0.35, h), P(d, eb),
+      P(d, -eb), P(d - Lb * 0.35, -h), P(d - Lb * 0.6, -h), P(d - Lb, -h),
+      P(La, -h), P(La * 0.6, -h), P(La * 0.35, -h), P(0, -ea)
+    ];
     ctx.beginPath();
-    ctx.moveTo(ax + nx * wa / 2, ay + ny * wa / 2);
-    ctx.lineTo(bx + nx * wb / 2, by + ny * wb / 2);
-    ctx.lineTo(bx - nx * wb / 2, by - ny * wb / 2);
-    ctx.lineTo(ax - nx * wa / 2, ay - ny * wa / 2);
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+    ctx.lineTo(pts[4][0], pts[4][1]);
+    ctx.bezierCurveTo(pts[5][0], pts[5][1], pts[6][0], pts[6][1], pts[7][0], pts[7][1]);
+    ctx.lineTo(pts[8][0], pts[8][1]);
+    ctx.bezierCurveTo(pts[9][0], pts[9][1], pts[10][0], pts[10][1], pts[11][0], pts[11][1]);
+    ctx.lineTo(pts[12][0], pts[12][1]);
+    ctx.bezierCurveTo(pts[13][0], pts[13][1], pts[14][0], pts[14][1], pts[15][0], pts[15][1]);
     ctx.closePath();
     ctx.fill();
   }
@@ -235,18 +250,10 @@
     // Main layer
     edges.forEach(function (e) {
       var on = !focus || e.a === focus || e.b === focus;
-      ctx.globalAlpha = on ? (e.bridge ? 0.18 : 0.92) : 0.08;
-      ctx.fillStyle = P.ink;
+      ctx.globalAlpha = on ? 1 : 0.08;
+      ctx.fillStyle = e.bridge ? P.faint : P.ink;
       ctx.strokeStyle = P.ink;
-      if (e.bridge) {
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(e.a.x, e.a.y);
-        ctx.lineTo(e.b.x, e.b.y);
-        ctx.stroke();
-      } else {
-        spoke(e.a.x, e.a.y, e.b.x, e.b.y, 1.4, 3.8);
-      }
+      bond(e.a, e.b, e.bridge ? 1 : 1.8);
     });
 
     nodes.forEach(function (n) {
