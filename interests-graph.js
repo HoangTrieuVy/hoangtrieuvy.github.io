@@ -60,7 +60,7 @@
   function addNode(full, group, hub) {
     var n = {
       full: full, label: SHORT[full] || full, group: group, hub: hub,
-      x: 0, y: 0, vx: 0, vy: 0, r: hub ? 9 : 5, fixed: false,
+      x: 0, y: 0, vx: 0, vy: 0, r: hub ? 8.5 : 6.5, fixed: false,
       phase: Math.random() * Math.PI * 2
     };
     nodes.push(n);
@@ -185,18 +185,50 @@
     return {
       dark: dark,
       bg: s.getPropertyValue('--bg').trim(),
-      text: s.getPropertyValue('--text').trim(),
+      ink: s.getPropertyValue('--text').trim(),
       muted: s.getPropertyValue('--text-muted').trim(),
-      border: s.getPropertyValue('--border').trim(),
-      // Heather, Sapphire, Ballet Slipper, Pistachio (Sage on the dark ground)
-      groups: dark ? ['#A98FD1', '#72B0AB', '#FE9179', '#CFB97E'] : ['#8C6FBF', '#72B0AB', '#FE9179', '#B89D47']
+      ghost: dark ? 0.12 : 0.1
     };
   }
 
-  // Background stars, fixed per session.
-  var stars = [];
-  for (var s = 0; s < 70; s++) {
-    stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.1 + 0.2, p: Math.random() * 6 });
+  // A tapered stroke: thin at `a`, swelling toward `b` — the molecular look.
+  function spoke(ax, ay, bx, by, wa, wb) {
+    var dx = bx - ax, dy = by - ay;
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    var nx = -dy / d, ny = dx / d;
+    ctx.beginPath();
+    ctx.moveTo(ax + nx * wa / 2, ay + ny * wa / 2);
+    ctx.lineTo(bx + nx * wb / 2, by + ny * wb / 2);
+    ctx.lineTo(bx - nx * wb / 2, by - ny * wb / 2);
+    ctx.lineTo(ax - nx * wa / 2, ay - ny * wa / 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function dot(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw the skeleton (edges + dots) of the graph, optionally transformed.
+  function skeleton(map, scale) {
+    edges.forEach(function (e) {
+      var a = map(e.a), b = map(e.b);
+      if (e.bridge) {
+        ctx.lineWidth = 1 * scale;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      } else {
+        spoke(a.x, a.y, b.x, b.y, 1.2 * scale, 3.2 * scale);
+      }
+    });
+    nodes.forEach(function (n) {
+      var p = map(n);
+      dot(p.x, p.y, n.r * scale);
+    });
   }
 
   var hover = null, drag = null;
@@ -206,64 +238,69 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    stars.forEach(function (st) {
-      var tw = reduceMotion ? 0.5 : 0.35 + 0.35 * Math.sin(t * 2 + st.p);
-      ctx.globalAlpha = (P.dark ? 0.6 : 0.35) * tw;
-      ctx.fillStyle = P.muted;
-      ctx.beginPath();
-      ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    // Soft floor shadow
+    var sh = ctx.createRadialGradient(W / 2, H - 14, 0, W / 2, H - 14, W * 0.32);
+    sh.addColorStop(0, P.dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.07)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.translate(0, H - 14);
+    ctx.scale(1, 0.06);
+    ctx.translate(0, -(H - 14));
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, 0, W, H * 2);
+    ctx.restore();
+
+    // Ghost layer: a rotated, enlarged echo drifting behind for depth.
+    var ga = 0.5 + (reduceMotion ? 0 : Math.sin(t * 0.3) * 0.04);
+    var cx = W / 2, cy = H / 2, ca = Math.cos(ga), sa = Math.sin(ga);
+    var gs = 1.08;
+    ctx.globalAlpha = P.ghost;
+    ctx.fillStyle = P.ink;
+    ctx.strokeStyle = P.ink;
+    skeleton(function (n) {
+      var dx = (n.x - cx) * gs, dy = (n.y - cy) * gs;
+      return { x: cx + 40 + dx * ca - dy * sa * 0.8, y: cy - 10 + dx * sa * 0.6 + dy * ca };
+    }, 1.1);
 
     var focus = hover || drag;
     function lit(n) { return !focus || n === focus || focus.neighbors.indexOf(n) >= 0; }
 
+    // Main layer
     edges.forEach(function (e) {
-      var on = focus && (e.a === focus || e.b === focus);
-      ctx.globalAlpha = focus ? (on ? 0.9 : 0.08) : (e.bridge ? 0.35 : 0.6);
-      ctx.strokeStyle = on ? P.groups[focus.group] : (e.bridge ? P.muted : P.groups[e.a.group]);
-      ctx.lineWidth = on ? 1.6 : 1;
-      ctx.setLineDash(e.bridge ? [3, 4] : []);
-      ctx.beginPath();
-      ctx.moveTo(e.a.x, e.a.y);
-      ctx.lineTo(e.b.x, e.b.y);
-      ctx.stroke();
+      var on = !focus || e.a === focus || e.b === focus;
+      ctx.globalAlpha = on ? (e.bridge ? 0.18 : 0.92) : 0.08;
+      ctx.fillStyle = P.ink;
+      ctx.strokeStyle = P.ink;
+      if (e.bridge) {
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(e.a.x, e.a.y);
+        ctx.lineTo(e.b.x, e.b.y);
+        ctx.stroke();
+      } else {
+        spoke(e.a.x, e.a.y, e.b.x, e.b.y, 1.4, 3.8);
+      }
     });
-    ctx.setLineDash([]);
 
     nodes.forEach(function (n) {
       var on = lit(n);
-      var c = P.groups[n.group];
-      ctx.globalAlpha = on ? 1 : 0.18;
-      if (n.hub || n === focus) {
-        var g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r * 3.2);
-        g.addColorStop(0, c);
-        g.addColorStop(1, 'transparent');
-        ctx.globalAlpha = on ? (P.dark ? 0.45 : 0.25) : 0.05;
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r * 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = on ? 1 : 0.18;
-      }
-      ctx.fillStyle = n.hub ? c : P.bg;
-      ctx.strokeStyle = c;
-      ctx.lineWidth = n.hub ? 0 : 1.8;
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, n === focus ? n.r + 2 : n.r, 0, Math.PI * 2);
-      ctx.fill();
-      if (!n.hub) ctx.stroke();
+      ctx.globalAlpha = on ? 1 : 0.12;
+      ctx.fillStyle = P.ink;
+      dot(n.x, n.y, n === focus ? n.r + 2 : n.r);
+    });
 
-      ctx.font = (n.hub ? '700 14px ' : '500 12px ') + "'Copernicus', 'Tiempos Text', 'Newsreader', Georgia, serif";
+    nodes.forEach(function (n) {
+      var on = lit(n);
+      ctx.globalAlpha = on ? 1 : 0.15;
+      ctx.font = (n.hub ? '600 13px ' : '400 11.5px ') + "'Copernicus', 'Tiempos Text', 'Newsreader', Georgia, serif";
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       n.halfW = ctx.measureText(n.label).width / 2;
-      // Background-coloured halo keeps labels legible over crossing edges.
       ctx.lineWidth = 4;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = P.bg;
       ctx.strokeText(n.label, n.x, n.y + n.r + 5);
-      ctx.fillStyle = n.hub ? P.text : P.muted;
+      ctx.fillStyle = n.hub ? P.ink : P.muted;
       ctx.fillText(n.label, n.x, n.y + n.r + 5);
     });
     ctx.globalAlpha = 1;
