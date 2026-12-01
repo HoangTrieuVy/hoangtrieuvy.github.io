@@ -186,8 +186,7 @@
       dark: dark,
       bg: s.getPropertyValue('--bg').trim(),
       ink: s.getPropertyValue('--text').trim(),
-      muted: s.getPropertyValue('--text-muted').trim(),
-      ghost: dark ? 0.12 : 0.1
+      muted: s.getPropertyValue('--text-muted').trim()
     };
   }
 
@@ -211,26 +210,6 @@
     ctx.fill();
   }
 
-  // Draw the skeleton (edges + dots) of the graph, optionally transformed.
-  function skeleton(map, scale) {
-    edges.forEach(function (e) {
-      var a = map(e.a), b = map(e.b);
-      if (e.bridge) {
-        ctx.lineWidth = 1 * scale;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      } else {
-        spoke(a.x, a.y, b.x, b.y, 1.2 * scale, 3.2 * scale);
-      }
-    });
-    nodes.forEach(function (n) {
-      var p = map(n);
-      dot(p.x, p.y, n.r * scale);
-    });
-  }
-
   var hover = null, drag = null;
 
   function draw() {
@@ -249,18 +228,6 @@
     ctx.fillStyle = sh;
     ctx.fillRect(0, 0, W, H * 2);
     ctx.restore();
-
-    // Ghost layer: a rotated, enlarged echo drifting behind for depth.
-    var ga = 0.5 + (reduceMotion ? 0 : Math.sin(t * 0.3) * 0.04);
-    var cx = W / 2, cy = H / 2, ca = Math.cos(ga), sa = Math.sin(ga);
-    var gs = 1.08;
-    ctx.globalAlpha = P.ghost;
-    ctx.fillStyle = P.ink;
-    ctx.strokeStyle = P.ink;
-    skeleton(function (n) {
-      var dx = (n.x - cx) * gs, dy = (n.y - cy) * gs;
-      return { x: cx + 40 + dx * ca - dy * sa * 0.8, y: cy - 10 + dx * sa * 0.6 + dy * ca };
-    }, 1.1);
 
     var focus = hover || drag;
     function lit(n) { return !focus || n === focus || focus.neighbors.indexOf(n) >= 0; }
